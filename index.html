@@ -3,41 +3,57 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Face Scan Roll — โรงเรียนวัดหนองตะเฆ่</title>
+  <title>สแกนหน้าสุ่มเลขที่ — โรงเรียนวัดหนองตะเฆ่</title>
   <style>
-    :root {
-      --bg-top:#e0f2fe; --bg-mid:#fef9c3; --bg-bot:#dcfce7;
-      --panel:rgba(255,255,255,.92); --line:#cbd5e1; --ink:#0f172a; --muted:#475569;
-      --sky:#0284c7;
-    }
+    :root { --ink:#0f172a; --muted:#475569; --sky:#0284c7; }
     * { box-sizing:border-box; }
     body {
       font-family: system-ui, -apple-system, "Noto Sans Thai", sans-serif;
-      background:
-        radial-gradient(circle at 12% 10%, rgba(56,189,248,.35), transparent 42%),
-        radial-gradient(circle at 88% 14%, rgba(244,114,182,.28), transparent 40%),
-        radial-gradient(circle at 50% 95%, rgba(74,222,128,.32), transparent 48%),
-        linear-gradient(160deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
-      color:var(--ink); margin:0; padding:16px; min-height:100vh;
+      margin:0; padding:16px; min-height:100vh; color:var(--ink);
+      background: linear-gradient(155deg, #e0f2fe 0%, #fef9c3 52%, #dcfce7 100%);
     }
     .wrap { max-width:960px; margin:auto; display:grid; gap:14px; }
-    .topbar {
-      display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;
-      background:var(--panel); border:2px solid #ffffff; border-radius:22px; padding:12px 16px;
-      box-shadow:0 10px 28px rgba(2,132,199,.12);
+    .topbar, .controls, .panel {
+      background:rgba(255,255,255,.92); border:2px solid #fff; border-radius:20px;
+      padding:12px 16px; box-shadow:0 10px 26px rgba(15,23,42,.08);
     }
+    .topbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
     .brand { display:flex; align-items:center; gap:12px; }
-    .mascot-box { width:60px; height:60px; border-radius:16px; overflow:hidden; border:2px solid #ffffff; background:#f0f9ff; }
+    .mascot-box { width:58px; height:58px; border-radius:16px; overflow:hidden; border:2px solid #fff; background:#f0f9ff; }
     .mascot-box svg { width:100%; height:100%; display:block; }
-    .brand h1 { font-size:19px; margin:0; }
-    .brand small { color:var(--muted); display:block; font-size:12px; font-weight:700; }
+    .brand h1 { margin:0; font-size:19px; }
+    .brand small { color:var(--muted); font-weight:700; }
     .stats { display:flex; gap:8px; flex-wrap:wrap; }
-    .stat { background:#ffffff; border:1.5px solid #bae6fd; border-radius:14px; padding:6px 12px; font-size:13px; font-weight:800; }
+    .stat { background:#fff; border:1.5px solid #bae6fd; border-radius:14px; padding:6px 12px; font-size:13px; font-weight:800; }
     .stat span { color:var(--sky); }
+
     .stage {
-      position:relative; background:#e0f2fe; border-radius:24px; overflow:hidden;
-      aspect-ratio:16/10; border:4px solid #ffffff; box-shadow:0 18px 40px rgba(15,23,42,.18);
+      position:relative; aspect-ratio:16/10; border-radius:24px; overflow:hidden;
+      border:4px solid #fff; background:#e0f2fe; box-shadow:0 18px 40px rgba(15,23,42,.16);
     }
     .stage-bg { position:absolute; inset:0; z-index:1; }
     .stage-bg svg { width:100%; height:100%; display:block; }
-    video, canvas { position:absolute; inset:0; width:1
+    video, canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
+    .stage.cam-on .stage-bg { display:none; }
+    .stage.cam-on video, .stage.cam-on canvas { display:block; }
+    video { z-index:2; } canvas { z-index:3; pointer-events:none; }
+
+    .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+    .group { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    select, input[type="number"] { padding:10px 12px; border-radius:12px; border:1.5px solid #94a3b8; background:#fff; font-weight:800; font-size:15px; }
+    button { padding:11px 15px; border:0; border-radius:14px; font-weight:800; font-size:14px; cursor:pointer; }
+    .btn-go { background:linear-gradient(135deg,#22c55e,#16a34a); color:#fff; }
+    .btn-scan { background:linear-gradient(135deg,#0ea5e9,#6366f1); color:#fff; font-size:16px; padding:12px 18px; }
+    .btn-soft { background:#fff; color:var(--ink); border:1.5px solid #cbd5e1; }
+    .btn-warn { background:#fef3c7; color:#92400e; border:1.5px solid #f59e0b; }
+    .toggle { display:flex; align-items:center; gap:6px; font-weight:700; font-size:14px; }
+
+    .banner {
+      background:linear-gradient(90deg,#fff,#e0f2fe,#fce7f3); border:2px solid #fff;
+      border-radius:20px; padding:14px 18px; text-align:center; font-size:26px; font-weight:900;
+    }
+    .panel { display:grid; gap:10px; }
+    .panel-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+    .panel-head small { color:var(--muted); font-weight:700; }
+    .num-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(84px, 1fr)); gap:8px; }
+    .num-btn {
