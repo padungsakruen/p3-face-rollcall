@@ -3,31 +3,40 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>สแกนหน้าสุ่มเลขที่ ป.3 - โรงเรียนวัดหนองตะเฆ่</title>
+  <title>สแกนหน้าสุ่มเลขที่ (ทุกชั้น)</title>
   <style>
     :root { --bg:#0f172a; --panel:#1e293b; --line:#334155; --ok:#22c55e; --warn:#f59e0b; --text:#f8fafc; }
     * { box-sizing:border-box; }
     body { font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); margin:0; padding:16px; }
-    .wrap { max-width:860px; margin:auto; display:grid; gap:12px; }
+    .wrap { max-width:900px; margin:auto; display:grid; gap:12px; }
     .stage { position:relative; background:#020617; border-radius:14px; overflow:hidden; aspect-ratio:16/10; border:1px solid var(--line); }
     video, canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
     .hud { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
-    .btns { display:flex; flex-wrap:wrap; gap:8px; }
-    button { padding:10px 14px; border:0; border-radius:10px; font-weight:700; cursor:pointer; }
+    .btns { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    button, select, input[type="number"] { padding:10px 12px; border-radius:10px; border:1px solid var(--line); font-weight:700; background:var(--panel); color:var(--text); }
+    button { border:0; cursor:pointer; }
     .primary { background:var(--ok); color:#052e16; }
     .secondary { background:var(--line); color:var(--text); }
     .warn-btn { background:#78350f; color:#fef3c7; }
-    .result { font-size:30px; font-weight:800; background:var(--panel); padding:16px 18px; border-radius:12px; text-align:center; border:1px solid var(--line); }
-    .roster-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
-    .student { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px 10px; border-radius:10px; background:var(--panel); border:1px solid var(--line); cursor:pointer; user-select:none; }
-    .student.absent { opacity:.55; border-style:dashed; background:#291d18; }
-    .student.picked { border-color:var(--ok); box-shadow:0 0 0 1px var(--ok) inset; }
-    .badge { font-size:12px; padding:2px 7px; border-radius:999px; background:#0f172a; }
-    .absent .badge { background:var(--warn); color:#1c1917; font-weight:700; }
-    .log { display:flex; flex-wrap:wrap; gap:6px; }
-    .chip { background:var(--panel); border:1px solid #475569; padding:4px 10px; border-radius:999px; font-size:14px; }
-    .tools { display:flex; flex-wrap:wrap; gap:8px; }
-    textarea { width:100%; min-height:72px; border-radius:10px; padding:10px; background:#020617; color:var(--text); border:1px solid var(--line); }
+    .result { font-size:26px; font-weight:800; background:var(--panel); padding:12px 16px; border-radius:12px; text-align:center; border:1px solid var(--line); }
+
+    .modal { position:fixed; inset:0; background:rgba(2,6,23,.78); display:none; align-items:center; justify-content:center; padding:16px; z-index:50; }
+    .modal.show { display:flex; }
+    .card { width:min(440px, 100%); background:var(--panel); border:2px solid var(--ok); border-radius:18px; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,.5); }
+    .card img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block; background:#020617; }
+    .card-body { padding:16px; display:grid; gap:10px; text-align:center; }
+    .card-tag { font-size:13px; color:#86efac; font-weight:700; }
+    .card-title { font-size:38px; font-weight:900; line-height:1.1; }
+
+    .history-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; }
+    .h-card { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+    .h-card img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block; background:#020617; }
+    .h-card div { padding:6px 8px; font-size:14px; font-weight:800; text-align:center; }
+
+    .num-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(72px, 1fr)); gap:6px; }
+    .num-btn { padding:8px; border-radius:8px; background:var(--panel); border:1px solid var(--line); color:var(--text); font-weight:700; }
+    .num-btn.picked { border-color:var(--ok); color:#86efac; }
+    .num-btn.absent { background:#291d18; border-style:dashed; color:#fbbf24; opacity:.7; }
     small { color:#94a3b8; }
   </style>
 </head>
@@ -40,115 +49,133 @@
 
     <div class="hud">
       <div class="btns">
+        <select id="gradeSelect">
+          <option value="ป.1">ป.1</option>
+          <option value="ป.2">ป.2</option>
+          <option value="ป.3" selected>ป.3</option>
+          <option value="ป.6">ป.6</option>
+        </select>
+        <label>จำนวนเลขที่: <input id="countInput" type="number" min="1" max="100" value="11" style="width:78px;" /></label>
         <button id="btnStart" class="primary">เปิดกล้อง</button>
         <button id="btnFlip" class="secondary">สลับกล้อง</button>
-        <button id="btnPick" class="secondary">สแกนสุ่มเลขที่</button>
-        <button id="btnResetRound" class="warn-btn">ล้างรอบที่สุ่ม</button>
+        <button id="btnPick" class="secondary">สแกน + ขึ้นภาพ</button>
+        <button id="btnResetGrade" class="warn-btn">ล้างรอบชั้นนี้</button>
       </div>
-      <label><input type="checkbox" id="noRepeat" checked /> ไม่ให้ซ้ำในรอบนี้</label>
+      <label><input type="checkbox" id="noRepeat" checked /> ไม่ให้ซ้ำ</label>
     </div>
 
-    <div id="result" class="result">รอสแกนใบหน้า...</div>
+    <div id="result" class="result">เลือกชั้นแล้วกดสแกน...</div>
 
     <div>
-      <small>แตะที่ชื่อนักเรียนเพื่อสลับสถานะ <strong>ลา/ขาด</strong> (ระบบจะข้ามคนลาอัตโนมัติ)</small>
-      <div id="rosterGrid" class="roster-grid" style="margin-top:6px;"></div>
+      <small>แตะเลขที่เพื่อสลับ <strong>ลา/ขาด</strong> (ข้ามอัตโนมัติ)</small>
+      <div id="numGrid" class="num-grid" style="margin-top:6px;"></div>
     </div>
 
-    <div class="log" id="log"></div>
-
-    <details>
-      <summary style="cursor:pointer;">แก้ไขรายชื่อ / สำรองข้อมูล JSON</summary>
-      <div style="margin-top:8px; display:grid; gap:8px;">
-        <textarea id="rosterText"></textarea>
-        <div class="tools">
-          <button id="btnApplyRoster" class="secondary">อัปเดตรายชื่อ</button>
-          <button id="btnExport" class="secondary">คัดลอก JSON ส่งต่อ</button>
-        </div>
-      </div>
-    </details>
+    <div>
+      <small>ภาพที่แคปในรอบนี้ (เก็บชั่วคราวในหน้าจอ)</small>
+      <div id="historyGrid" class="history-grid" style="margin-top:6px;"></div>
+    </div>
   </div>
+
+  <div id="cardModal" class="modal" role="dialog" aria-modal="true">
+    <div class="card">
+      <img id="cardPhoto" alt="ภาพที่แคปตอนสแกน" />
+      <div class="card-body">
+        <div id="cardTag" class="card-tag">ป.3</div>
+        <div id="cardTitle" class="card-title">เลขที่ -</div>
+        <button id="btnCloseCard" class="primary">สแกนคนถัดไป</button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="snapCanvas" style="display:none;"></canvas>
 
   <script type="module">
     import { FaceDetector, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm";
 
-    const STORAGE_KEY = "face_roll_call_p3_v1";
-    const DEFAULT_NAMES = [
-      "เกรซ", "ภีมชาย", "พรีมหญิง", "กวิน", "เซฟ", "เจ้านาย",
-      "เอมีน", "เอิร์ธ", "ศิลา", "ยอดเงิน", "สิงโต"
-    ];
-
+    const KEY = "face_roll_all_grades_v1";
     const video = document.getElementById("video");
     const canvas = document.getElementById("overlay");
     const ctx = canvas.getContext("2d");
-    const resultEl = document.getElementById("result");
-    const rosterGrid = document.getElementById("rosterGrid");
-    const rosterText = document.getElementById("rosterText");
-    const logEl = document.getElementById("log");
+    const snapCanvas = document.getElementById("snapCanvas");
+    const gradeSelect = document.getElementById("gradeSelect");
+    const countInput = document.getElementById("countInput");
     const noRepeatEl = document.getElementById("noRepeat");
+    const resultEl = document.getElementById("result");
+    const numGrid = document.getElementById("numGrid");
+    const historyGrid = document.getElementById("historyGrid");
+    const cardModal = document.getElementById("cardModal");
+    const cardPhoto = document.getElementById("cardPhoto");
+    const cardTag = document.getElementById("cardTag");
+    const cardTitle = document.getElementById("cardTitle");
 
-    let detector = null;
-    let stream = null;
-    let facingMode = "user";
-    let faceCount = 0;
+    let detector = null, stream = null, facingMode = "user", faceCount = 0;
+    let sessionCards = [];
 
-    let state = loadState();
+    const defaultStore = () => ({
+      currentGrade: "ป.3",
+      grades: {
+        "ป.1": { count: 20, picked: [], absent: [] },
+        "ป.2": { count: 20, picked: [], absent: [] },
+        "ป.3": { count: 11, picked: [], absent: [] },
+        "ป.6": { count: 20, picked: [], absent: [] }
+      }
+    });
 
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return JSON.parse(raw);
-      } catch {}
-      return {
-        names: [...DEFAULT_NAMES],
-        absent: [],
-        picked: [],
-        lastPicked: null
-      };
+    let store = loadStore();
+    function loadStore() {
+      try { return JSON.parse(localStorage.getItem(KEY)) || defaultStore(); }
+      catch { return defaultStore(); }
+    }
+    function saveStore() { localStorage.setItem(KEY, JSON.stringify(store)); }
+
+    function currentData() {
+      const g = gradeSelect.value;
+      if (!store.grades[g]) store.grades[g] = { count: 20, picked: [], absent: [] };
+      return store.grades[g];
     }
 
-    function saveState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    function captureSnapshot() {
+      if (!video.videoWidth || !video.videoHeight) return "";
+      const w = 480;
+      const h = Math.round((video.videoHeight / video.videoWidth) * w);
+      snapCanvas.width = w; snapCanvas.height = h;
+      const sctx = snapCanvas.getContext("2d");
+      if (facingMode === "user") { sctx.translate(w, 0); sctx.scale(-1, 1); }
+      sctx.drawImage(video, 0, 0, w, h);
+      return snapCanvas.toDataURL("image/jpeg", 0.72);
     }
 
     function render() {
-      const absentSet = new Set(state.absent);
-      const pickedSet = new Set(state.picked);
+      const g = gradeSelect.value;
+      const data = currentData();
+      countInput.value = data.count;
+      const pickedSet = new Set(data.picked);
+      const absentSet = new Set(data.absent);
 
-      rosterGrid.innerHTML = state.names.map((name, idx) => {
-        const no = idx + 1;
-        const isAbsent = absentSet.has(name);
-        const isPicked = pickedSet.has(name);
-        return `
-          <div class="student ${isAbsent ? "absent" : ""} ${isPicked ? "picked" : ""}" data-name="${name}">
-            <span><strong>${no}.</strong> ${name}</span>
-            <span class="badge">${isAbsent ? "ลา/ขาด" : isPicked ? "สุ่มแล้ว" : "พร้อม"}</span>
-          </div>
-        `;
+      numGrid.innerHTML = Array.from({ length: data.count }, (_, i) => i + 1).map(n => {
+        const cls = absentSet.has(n) ? "absent" : pickedSet.has(n) ? "picked" : "";
+        return `<button class="num-btn ${cls}" data-n="${n}">เลขที่ ${n}</button>`;
       }).join("");
 
-      rosterText.value = state.names.join("\n");
-      logEl.innerHTML = state.picked.map(n => `<span class="chip">สุ่มแล้ว: ${n}</span>`).join("");
-
-      document.querySelectorAll(".student").forEach(el => {
-        el.onclick = () => {
-          const name = el.dataset.name;
-          if (state.absent.includes(name)) {
-            state.absent = state.absent.filter(x => x !== name);
-          } else {
-            state.absent.push(name);
-          }
-          saveState();
-          render();
+      numGrid.querySelectorAll(".num-btn").forEach(btn => {
+        btn.onclick = () => {
+          const n = Number(btn.dataset.n);
+          if (data.absent.includes(n)) data.absent = data.absent.filter(x => x !== n);
+          else data.absent.push(n);
+          saveStore(); render();
         };
       });
+
+      historyGrid.innerHTML = sessionCards
+        .filter(c => c.grade === g)
+        .map(c => `<div class="h-card">${c.photo ? `<img src="${c.photo}" />` : ""}<div>${c.grade} • เลขที่ ${c.num}</div></div>`)
+        .join("");
     }
 
     async function initDetector() {
       if (detector) return;
-      const vision = await FilesetResolver.forVisionTasks(
-        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-      );
+      const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
       detector = await FaceDetector.createFromOptions(vision, {
         baseOptions: {
           modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
@@ -161,24 +188,21 @@
     async function startCamera() {
       await initDetector();
       if (stream) stream.getTracks().forEach(t => t.stop());
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode },
-        audio: false
-      });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: false });
       video.srcObject = stream;
+      video.style.transform = facingMode === "user" ? "scaleX(-1)" : "none";
+      canvas.style.transform = video.style.transform;
       await video.play();
       requestAnimationFrame(loop);
     }
 
     function loop() {
       if (!video.paused && video.readyState >= 2) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
         const det = detector.detectForVideo(video, performance.now());
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         faceCount = det.detections.length;
-        ctx.strokeStyle = "#22c55e";
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#22c55e"; ctx.lineWidth = 4;
         for (const d of det.detections) {
           const b = d.boundingBox;
           ctx.strokeRect(b.originX, b.originY, b.width, b.height);
@@ -187,6 +211,14 @@
       requestAnimationFrame(loop);
     }
 
+    gradeSelect.value = store.currentGrade || "ป.3";
+    gradeSelect.onchange = () => { store.currentGrade = gradeSelect.value; saveStore(); render(); };
+    countInput.onchange = () => {
+      const data = currentData();
+      data.count = Math.max(1, Math.min(100, Number(countInput.value) || 1));
+      saveStore(); render();
+    };
+
     document.getElementById("btnStart").onclick = startCamera;
     document.getElementById("btnFlip").onclick = async () => {
       facingMode = facingMode === "user" ? "environment" : "user";
@@ -194,56 +226,40 @@
     };
 
     document.getElementById("btnPick").onclick = () => {
-      if (faceCount === 0) {
-        resultEl.textContent = "ยังไม่พบใบหน้าในกล้อง";
-        return;
-      }
-      const absentSet = new Set(state.absent);
-      const pickedSet = new Set(state.picked);
+      if (faceCount === 0) { resultEl.textContent = "ยังไม่พบใบหน้าในกล้อง"; return; }
+      const g = gradeSelect.value;
+      const data = currentData();
+      const absentSet = new Set(data.absent);
+      const pickedSet = new Set(data.picked);
+      let pool = Array.from({ length: data.count }, (_, i) => i + 1).filter(n => !absentSet.has(n));
+      if (noRepeatEl.checked) pool = pool.filter(n => !pickedSet.has(n));
+      if (!pool.length) { resultEl.textContent = `${g} สุ่มครบแล้ว`; return; }
 
-      let pool = state.names.filter(n => !absentSet.has(n));
-      if (noRepeatEl.checked) {
-        pool = pool.filter(n => !pickedSet.has(n));
-      }
-      if (!pool.length) {
-        resultEl.textContent = "ไม่มีรายชื่อเหลือให้สุ่มในรอบนี้";
-        return;
-      }
+      const num = pool[Math.floor(Math.random() * pool.length)];
+      const photo = captureSnapshot();
+      if (!data.picked.includes(num)) data.picked.push(num);
+      saveStore();
 
-      const chosen = pool[Math.floor(Math.random() * pool.length)];
-      const no = state.names.indexOf(chosen) + 1;
-      if (!state.picked.includes(chosen)) state.picked.push(chosen);
-      state.lastPicked = chosen;
-      saveState();
-      resultEl.textContent = `เลขที่ ${no} — ${chosen}`;
+      sessionCards.unshift({ grade: g, num, photo });
+      resultEl.textContent = `${g} — เลขที่ ${num}`;
+      cardTag.textContent = g;
+      cardTitle.textContent = `เลขที่ ${num}`;
+      cardPhoto.src = photo;
+      cardModal.classList.add("show");
       render();
     };
 
-    document.getElementById("btnResetRound").onclick = () => {
-      state.picked = [];
-      state.lastPicked = null;
-      saveState();
-      resultEl.textContent = "ล้างรอบการสุ่มแล้ว (คงสถานะคนลาไว้)";
-      render();
-    };
+    document.getElementById("btnCloseCard").onclick = () => cardModal.classList.remove("show");
+    cardModal.onclick = (e) => { if (e.target === cardModal) cardModal.classList.remove("show"); };
 
-    document.getElementById("btnApplyRoster").onclick = () => {
-      const next = rosterText.value.split("\n").map(s => s.trim()).filter(Boolean);
-      if (!next.length) return;
-      state.names = next;
-      state.absent = state.absent.filter(n => next.includes(n));
-      state.picked = state.picked.filter(n => next.includes(n));
-      saveState();
+    document.getElementById("btnResetGrade").onclick = () => {
+      const g = gradeSelect.value;
+      const data = currentData();
+      data.picked = [];
+      sessionCards = sessionCards.filter(c => c.grade !== g);
+      saveStore();
+      resultEl.textContent = `ล้างรอบ ${g} แล้ว`;
       render();
-    };
-
-    document.getElementById("btnExport").onclick = async () => {
-      const payload = JSON.stringify({
-        date: new Date().toISOString().slice(0, 10),
-        ...state
-      }, null, 2);
-      await navigator.clipboard?.writeText(payload);
-      resultEl.textContent = "คัดลอก JSON ลงคลิปบอร์ดแล้ว";
     };
 
     render();
