@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Face Scan Roll — โรงเรียนวัดหนองตะเฆ่</title>
+  <title>Face Scan Roll ป.1–ป.6 — โรงเรียนวัดหนองตะเฆ่</title>
   <style>
     * { box-sizing:border-box; }
     body {
@@ -63,7 +63,7 @@
     textarea { width:100%; min-height:140px; margin-top:8px; border-radius:10px; padding:10px; background:#020617; color:#e2e8f0; border:1px solid #334155; }
   </style>
 </head>
-<body data-build="GH_4GRADES_V3">
+<body data-build="GH_P1_P6_V4">
   <div class="wrap">
     <div class="stage">
       <video id="video" playsinline muted></video>
@@ -76,6 +76,8 @@
           <option value="ป.1">ป.1</option>
           <option value="ป.2">ป.2</option>
           <option value="ป.3" selected>ป.3</option>
+          <option value="ป.4">ป.4</option>
+          <option value="ป.5">ป.5</option>
           <option value="ป.6">ป.6</option>
         </select>
         <button id="btnStart" class="btn-go">เปิดกล้อง</button>
@@ -119,7 +121,8 @@
   <canvas id="snap" style="display:none;"></canvas>
 
   <script>
-    const STORAGE_KEY = "face_roll_grades_v3";
+    const GRADES = ["ป.1", "ป.2", "ป.3", "ป.4", "ป.5", "ป.6"];
+    const STORAGE_KEY = "face_roll_grades_v4";
     const DEFAULT_ROSTERS = {
       "ป.1": Array.from({ length: 15 }, (_, i) => ({ no: i + 1, name: `นักเรียน ป.1 คนที่ ${i + 1}`, absent: false })),
       "ป.2": Array.from({ length: 15 }, (_, i) => ({ no: i + 1, name: `นักเรียน ป.2 คนที่ ${i + 1}`, absent: false })),
@@ -136,6 +139,8 @@
         { no: 10, name: "ยอดเงิน", absent: false },
         { no: 11, name: "สิงโต", absent: false }
       ],
+      "ป.4": Array.from({ length: 15 }, (_, i) => ({ no: i + 1, name: `นักเรียน ป.4 คนที่ ${i + 1}`, absent: false })),
+      "ป.5": Array.from({ length: 15 }, (_, i) => ({ no: i + 1, name: `นักเรียน ป.5 คนที่ ${i + 1}`, absent: false })),
       "ป.6": Array.from({ length: 15 }, (_, i) => ({ no: i + 1, name: `นักเรียน ป.6 คนที่ ${i + 1}`, absent: false }))
     };
 
@@ -161,18 +166,13 @@
     function loadState() {
       try {
         const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (parsed && parsed.grades && parsed.grades["ป.1"] && parsed.grades["ป.2"] && parsed.grades["ป.3"] && parsed.grades["ป.6"]) {
+        if (parsed && parsed.grades && GRADES.every(g => parsed.grades[g])) {
           return parsed;
         }
       } catch {}
       return {
         currentGrade: "ป.3",
-        grades: {
-          "ป.1": { list: cloneList("ป.1"), picked: [] },
-          "ป.2": { list: cloneList("ป.2"), picked: [] },
-          "ป.3": { list: cloneList("ป.3"), picked: [] },
-          "ป.6": { list: cloneList("ป.6"), picked: [] }
-        }
+        grades: Object.fromEntries(GRADES.map(g => [g, { list: cloneList(g), picked: [] }]))
       };
     }
 
@@ -259,7 +259,7 @@
       }
     }
 
-    gradeSelect.value = state.currentGrade || "ป.3";
+    gradeSelect.value = GRADES.includes(state.currentGrade) ? state.currentGrade : "ป.3";
     gradeSelect.onchange = () => { state.currentGrade = gradeSelect.value; saveState(); render(); };
     document.getElementById("btnStart").onclick = startCamera;
     document.getElementById("btnFlip").onclick = async () => { facingMode = facingMode === "user" ? "environment" : "user"; if (stream) await startCamera(); };
