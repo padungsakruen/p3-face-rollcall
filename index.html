@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>สแกนหน้าสุ่มเลขที่ ป.3 - โรงเรียนวัดหนองตะเฆ่</title>
+  <style>
+    :root { --bg:#0f172a; --panel:#1e293b; --line:#334155; --ok:#22c55e; --warn:#f59e0b; --text:#f8fafc; }
+    * { box-sizing:border-box; }
+    body { font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); margin:0; padding:16px; }
+    .wrap { max-width:860px; margin:auto; display:grid; gap:12px; }
+    .stage { position:relative; background:#020617; border-radius:14px; overflow:hidden; aspect-ratio:16/10; border:1px solid var(--line); }
+    video, canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    .hud { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+    .btns { display:flex; flex-wrap:wrap; gap:8px; }
+    button { padding:10px 14px; border:0; border-radius:10px; font-weight:700; cursor:pointer; }
+    .primary { background:var(--ok); color:#052e16; }
+    .secondary { background:var(--line); color:var(--text); }
+    .warn-btn { background:#78350f; color:#fef3c7; }
+    .result { font-size:30px; font-weight:800; background:var(--panel); padding:16px 18px; border-radius:12px; text-align:center; border:1px solid var(--line); }
+    .roster-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+    .student { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px 10px; border-radius:10px; background:var(--panel); border:1px solid var(--line); cursor:pointer; user-select:none; }
+    .student.absent { opacity:.55; border-style:dashed; background:#291d18; }
+    .student.picked { border-color:var(--ok); box-shadow:0 0 0 1px var(--ok) inset; }
+    .badge { font-size:12px; padding:2px 7px; border-radius:999px; background:#0f172a; }
+    .absent .badge { background:var(--warn); color:#1c1917; font-weight:700; }
+    .log { display:flex; flex-wrap:wrap; gap:6px; }
+    .chip { background:var(--panel); border:1px solid #475569; padding:4px 10px; border-radius:999px; font-size:14px; }
+    .tools { display:flex; flex-wrap:wrap; gap:8px; }
+    textarea { width:100%; min-height:72px; border-radius:10px; padding:10px; background:#020617; color:var(--text); border:1px solid var(--line); }
+    small { color:#94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+    </div>
+
+    <div class="hud">
+      <div class="btns">
+        <button id="btnStart" class="primary">เปิดกล้อง</button>
+        <button id="btnFlip" class="secondary">สลับกล้อง</button>
+        <button id="btnPick" class="secondary">สแกนสุ่มเลขที่</button>
+        <button id="btnResetRound" class="warn-btn">ล้างรอบที่สุ่ม</button>
+      </div>
+      <label><input type="checkbox" id="noRepeat" checked /> ไม่ให้ซ้ำในรอบนี้</label>
+    </div>
+
+    <div id="result" class="result">รอสแกนใบหน้า...</div>
+
+    <div>
+      <small>แตะที่ชื่อนักเรียนเพื่อสลับสถานะ <strong>ลา/ขาด</strong> (ระบบจะข้ามคนลาอัตโนมัติ)</small>
+      <div id="rosterGrid" class="roster-grid" style="margin-top:6px;"></div>
+    </div>
+
+    <div class="log" id="log"></div>
+
+    <details>
+      <summary style="cursor:pointer;">แก้ไขรายชื่อ / สำรองข้อมูล JSON</summary>
+      <div style="margin-top:8px; display:grid; gap:8px;">
+        <textarea id="rosterText"></textarea>
+        <div class="tools">
+          <button id="btnApplyRoster" class="secondary">อัปเดตรายชื่อ</button>
+          <button id="btnExport" class="secondary">คัดลอก JSON ส่งต่อ</button>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <script type="module">
+    import { FaceDetector, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm";
+
+    const STORAGE_KEY = "face_roll_call_p3_v1";
+    const DEFAULT_NAMES = [
+      "เกรซ", "ภีมชาย", "พรีมหญิง", "กวิน", "เซฟ", "เจ้านาย",
+      "เอมีน", "เอิร์ธ", "ศิลา", "ยอดเงิน", "สิงโต"
+    ];
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("overlay");
+    const ctx = canvas.getContext("2d");
+    const resultEl = document.getElementById("result");
+    const rosterGrid = document.getElementById("rosterGrid");
+    const rosterText = document.getElementById("rosterText");
+    const logEl = document.getElementById("log");
+    const noRepeatEl = document.getElementById("noRepeat");
+
+    let detector = null;
+    let stream = null;
+    let facingMode = "user";
+    let faceCount = 0;
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      return {
+        names: [...DEFAULT_NAMES],
+        absent: [],
+        picked: [],
+        lastPicked: null
+      };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function render() {
+      const absentSet = new Set(state.absent);
+      const pickedSet = new Set(state.picked);
+
+      rosterGrid.innerHTML = state.names.map((name, idx) => {
+        const no = idx + 1;
+        const isAbsent = absentSet.has(name);
+        const isPicked = pickedSet.has(name);
+        return `
+          <div class="student ${isAbsent ? "absent" : ""} ${isPicked ? "picked" : ""}" data-name="${name}">
+            <span><strong>${no}.</strong> ${name}</span>
+            <span class="badge">${isAbsent ? "ลา/ขาด" : isPicked ? "สุ่มแล้ว" : "พร้อม"}</span>
+          </div>
+        `;
+      }).join("");
+
+      rosterText.value = state.names.join("\n");
+      logEl.innerHTML = state.picked.map(n => `<span class="chip">สุ่มแล้ว: ${n}</span>`).join("");
+
+      document.querySelectorAll(".student").forEach(el => {
+        el.onclick = () => {
+          const name = el.dataset.name;
+          if (state.absent.includes(name)) {
+            state.absent = state.absent.filter(x => x !== name);
+          } else {
+            state.absent.push(name);
+          }
+          saveState();
+          render();
+        };
+      });
+    }
+
+    async function initDetector() {
+      if (detector) return;
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      detector = await FaceDetector.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO"
+      });
+    }
+
+    async function startCamera() {
+      await initDetector();
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+      requestAnimationFrame(loop);
+    }
+
+    function loop() {
+      if (!video.paused && video.readyState >= 2) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const det = detector.detectForVideo(video, performance.now());
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        faceCount = det.detections.length;
+        ctx.strokeStyle = "#22c55e";
+        ctx.lineWidth = 4;
+        for (const d of det.detections) {
+          const b = d.boundingBox;
+          ctx.strokeRect(b.originX, b.originY, b.width, b.height);
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+
+    document.getElementById("btnStart").onclick = startCamera;
+    document.getElementById("btnFlip").onclick = async () => {
+      facingMode = facingMode === "user" ? "environment" : "user";
+      if (stream) await startCamera();
+    };
+
+    document.getElementById("btnPick").onclick = () => {
+      if (faceCount === 0) {
+        resultEl.textContent = "ยังไม่พบใบหน้าในกล้อง";
+        return;
+      }
+      const absentSet = new Set(state.absent);
+      const pickedSet = new Set(state.picked);
+
+      let pool = state.names.filter(n => !absentSet.has(n));
+      if (noRepeatEl.checked) {
+        pool = pool.filter(n => !pickedSet.has(n));
+      }
+      if (!pool.length) {
+        resultEl.textContent = "ไม่มีรายชื่อเหลือให้สุ่มในรอบนี้";
+        return;
+      }
+
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      const no = state.names.indexOf(chosen) + 1;
+      if (!state.picked.includes(chosen)) state.picked.push(chosen);
+      state.lastPicked = chosen;
+      saveState();
+      resultEl.textContent = `เลขที่ ${no} — ${chosen}`;
+      render();
+    };
+
+    document.getElementById("btnResetRound").onclick = () => {
+      state.picked = [];
+      state.lastPicked = null;
+      saveState();
+      resultEl.textContent = "ล้างรอบการสุ่มแล้ว (คงสถานะคนลาไว้)";
+      render();
+    };
+
+    document.getElementById("btnApplyRoster").onclick = () => {
+      const next = rosterText.value.split("\n").map(s => s.trim()).filter(Boolean);
+      if (!next.length) return;
+      state.names = next;
+      state.absent = state.absent.filter(n => next.includes(n));
+      state.picked = state.picked.filter(n => next.includes(n));
+      saveState();
+      render();
+    };
+
+    document.getElementById("btnExport").onclick = async () => {
+      const payload = JSON.stringify({
+        date: new Date().toISOString().slice(0, 10),
+        ...state
+      }, null, 2);
+      await navigator.clipboard?.writeText(payload);
+      resultEl.textContent = "คัดลอก JSON ลงคลิปบอร์ดแล้ว";
+    };
+
+    render();
+  </script>
+</body>
+</html>
