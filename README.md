@@ -202,4 +202,71 @@
 
     function render() {
       const g = gradeEl.value, d = cur(), m = META[g] || META["ป.3"];
-      stage
+      stageBg.innerHTML = kidSVG(g);
+      document.getElementById("sub").textContent = `โรงเรียนวัดหนองตะเฆ่ • ${g} (${m.text})`;
+      countEl.value = d.count;
+      const picked = new Set(d.picked.filter(n => n <= d.count)), absent = new Set(d.absent.filter(n => n <= d.count));
+      document.getElementById("sReady").textContent = Array.from({ length: d.count }, (_, i) => i + 1).filter(n => !absent.has(n) && !picked.has(n)).length;
+      document.getElementById("sPicked").textContent = picked.size;
+      document.getElementById("sAbsent").textContent = absent.size;
+
+      grid.innerHTML = Array.from({ length: d.count }, (_, i) => i + 1).map(n => {
+        const cls = absent.has(n) ? "absent" : picked.has(n) ? "picked" : "";
+        const tag = absent.has(n) ? "ข้าม" : picked.has(n) ? "✓" : "";
+        return `<button class="num ${cls}" data-n="${n}">#${n} ${tag}</button>`;
+      }).join("");
+      grid.querySelectorAll(".num").forEach(b => b.onclick = () => {
+        const n = Number(b.dataset.n);
+        d.absent = d.absent.includes(n) ? d.absent.filter(x => x !== n) : [...d.absent, n];
+        save(); render();
+      });
+      historyEl.innerHTML = cards.filter(c => c.g === g).map(c => `<div class="hcard"><img src="${c.img}" /><div>${c.g} • เลขที่ ${c.n}</div></div>`).join("");
+    }
+
+    async function startCam() {
+      try {
+        if (stream) stream.getTracks().forEach(t => t.stop());
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
+        video.srcObject = stream;
+        video.style.transform = facing === "user" ? "scaleX(-1)" : "none";
+        await video.play();
+        stage.classList.add("cam-on");
+        banner.textContent = "เปิดกล้องแล้ว กดสุ่มได้เลย";
+      } catch { banner.textContent = "เปิดกล้องไม่ได้ (โหมดสุ่ม + การ์ดยังใช้ได้)"; }
+    }
+
+    gradeEl.value = store.current || "ป.3";
+    gradeEl.onchange = () => { store.current = gradeEl.value; save(); render(); };
+    countEl.onchange = () => { cur().count = Math.max(1, Math.min(100, Number(countEl.value) || 1)); save(); render(); };
+    document.getElementById("btnTrim").onclick = () => {
+      const d = cur(), maxN = Math.max(1, Math.min(d.count, Number(maxActiveEl.value) || 1));
+      d.absent = [...new Set([...d.absent, ...Array.from({ length: d.count - maxN }, (_, i) => i + maxN + 1)])];
+      save(); render(); banner.textContent = `${gradeEl.value} ปรับหน้างานเป็น 1–${maxN} แล้ว`;
+    };
+    document.getElementById("btnOpenAll").onclick = () => { cur().absent = []; save(); render(); };
+    document.getElementById("btnCam").onclick = startCam;
+    document.getElementById("btnFlip").onclick = async () => { facing = facing === "user" ? "environment" : "user"; if (stream) await startCam(); };
+    document.getElementById("btnPick").onclick = () => {
+      const g = gradeEl.value, d = cur(), absent = new Set(d.absent), picked = new Set(d.picked);
+      let pool = Array.from({ length: d.count }, (_, i) => i + 1).filter(n => !absent.has(n));
+      if (noRepeatEl.checked) pool = pool.filter(n => !picked.has(n));
+      if (!pool.length) { banner.textContent = `${g} สุ่มครบแล้ว`; return; }
+      const n = pool[Math.floor(Math.random() * pool.length)];
+      const img = makeCard(g, n);
+      if (!d.picked.includes(n)) d.picked.push(n);
+      save();
+      cards.unshift({ g, n, img });
+      banner.textContent = `${g} — เลขที่ ${n}`;
+      mGrade.textContent = g; mTitle.textContent = `เลขที่ ${n}`; mImg.src = img;
+      modal.classList.add("show"); render();
+    };
+    document.getElementById("mClose").onclick = () => modal.classList.remove("show");
+    modal.onclick = (e) => { if (e.target === modal) modal.classList.remove("show"); };
+    document.getElementById("btnReset").onclick = () => {
+      const g = gradeEl.value; cur().picked = []; cards = cards.filter(c => c.g !== g);
+      save(); banner.textContent = `ล้างรอบ ${g} แล้ว`; render();
+    };
+    render();
+  </script>
+</body>
+</html>
