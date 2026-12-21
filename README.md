@@ -63,7 +63,7 @@
     textarea { width:100%; min-height:140px; margin-top:8px; border-radius:10px; padding:10px; background:#020617; color:#e2e8f0; border:1px solid #334155; }
   </style>
 </head>
-<body>
+<body data-build="GH_4GRADES_V3">
   <div class="wrap">
     <div class="stage">
       <video id="video" playsinline muted></video>
@@ -119,7 +119,7 @@
   <canvas id="snap" style="display:none;"></canvas>
 
   <script>
-    const STORAGE_KEY = "face_roll_grades_v2";
+    const STORAGE_KEY = "face_roll_grades_v3";
     const DEFAULT_ROSTERS = {
       "ป.1": Array.from({ length: 15 }, (_, i) => ({ no: i + 1, name: `นักเรียน ป.1 คนที่ ${i + 1}`, absent: false })),
       "ป.2": Array.from({ length: 15 }, (_, i) => ({ no: i + 1, name: `นักเรียน ป.2 คนที่ ${i + 1}`, absent: false })),
@@ -152,34 +152,35 @@
     const noRepeatEl = document.getElementById("noRepeat");
     const modal = document.getElementById("modal");
 
-    let stream = null;
-    let facingMode = "user";
-    let faceCount = 0;
-    let cards = [];
+    let stream = null, facingMode = "user", faceCount = 0, cards = [];
+
+    function cloneList(g) {
+      return (DEFAULT_ROSTERS[g] || []).map(x => ({ ...x }));
+    }
 
     function loadState() {
       try {
         const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (parsed && parsed.grades) return parsed;
+        if (parsed && parsed.grades && parsed.grades["ป.1"] && parsed.grades["ป.2"] && parsed.grades["ป.3"] && parsed.grades["ป.6"]) {
+          return parsed;
+        }
       } catch {}
       return {
         currentGrade: "ป.3",
-        grades: Object.fromEntries(
-          Object.entries(DEFAULT_ROSTERS).map(([g, list]) => [g, { list, picked: [] }])
-        )
+        grades: {
+          "ป.1": { list: cloneList("ป.1"), picked: [] },
+          "ป.2": { list: cloneList("ป.2"), picked: [] },
+          "ป.3": { list: cloneList("ป.3"), picked: [] },
+          "ป.6": { list: cloneList("ป.6"), picked: [] }
+        }
       };
     }
 
     let state = loadState();
-    function saveState() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
-    }
-
+    function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {} }
     function curGrade() {
       const g = gradeSelect.value;
-      if (!state.grades[g]) {
-        state.grades[g] = { list: structuredClone(DEFAULT_ROSTERS[g] || []), picked: [] };
-      }
+      if (!state.grades[g]) state.grades[g] = { list: cloneList(g), picked: [] };
       return state.grades[g];
     }
 
@@ -201,8 +202,7 @@
     function makeSnap(grade, student) {
       try {
         if (stream && video.videoWidth > 0 && video.videoHeight > 0) {
-          const w = 480;
-          const h = Math.round((video.videoHeight / video.videoWidth) * w);
+          const w = 480, h = Math.round((video.videoHeight / video.videoWidth) * w);
           snap.width = w; snap.height = h;
           const s = snap.getContext("2d");
           if (facingMode === "user") { s.translate(w, 0); s.scale(-1, 1); }
@@ -219,10 +219,7 @@
     }
 
     function render() {
-      const g = gradeSelect.value;
-      const d = curGrade();
-      const pickedSet = new Set(d.picked);
-
+      const g = gradeSelect.value, d = curGrade(), pickedSet = new Set(d.picked);
       rosterEl.innerHTML = d.list.map(s => {
         const cls = s.absent ? "absent" : pickedSet.has(s.no) ? "picked" : "";
         const tag = s.absent ? "ลา/ขาด" : pickedSet.has(s.no) ? "สุ่มแล้ว" : "พร้อม";
@@ -235,21 +232,15 @@
           const item = d.list.find(x => x.no === no);
           if (!item) return;
           item.absent = !item.absent;
-          saveState();
-          render();
+          saveState(); render();
         };
       });
 
-      const pickedNames = d.picked
-        .map(no => d.list.find(x => x.no === no))
-        .filter(Boolean)
-        .map(x => `${x.no}. ${x.name}`);
+      const pickedNames = d.picked.map(no => d.list.find(x => x.no === no)).filter(Boolean).map(x => `${x.no}. ${x.name}`);
       pickedLine.textContent = `สุ่มแล้ว (${g}): ${pickedNames.length ? pickedNames.join(", ") : "-"}`;
 
-      historyEl.innerHTML = cards
-        .filter(c => c.grade === g)
-        .map(c => `<div class="hcard"><img src="${c.img}" alt="${c.label}" /><div>${c.grade} • ${c.label}</div></div>`)
-        .join("");
+      historyEl.innerHTML = cards.filter(c => c.grade === g)
+        .map(c => `<div class="hcard"><img src="${c.img}" alt="${c.label}" /><div>${c.grade} • ${c.label}</div></div>`).join("");
 
       jsonEditor.value = JSON.stringify(d.list, null, 2);
     }
@@ -269,28 +260,15 @@
     }
 
     gradeSelect.value = state.currentGrade || "ป.3";
-    gradeSelect.onchange = () => {
-      state.currentGrade = gradeSelect.value;
-      saveState();
-      render();
-    };
-
+    gradeSelect.onchange = () => { state.currentGrade = gradeSelect.value; saveState(); render(); };
     document.getElementById("btnStart").onclick = startCamera;
-    document.getElementById("btnFlip").onclick = async () => {
-      facingMode = facingMode === "user" ? "environment" : "user";
-      if (stream) await startCamera();
-    };
+    document.getElementById("btnFlip").onclick = async () => { facingMode = facingMode === "user" ? "environment" : "user"; if (stream) await startCamera(); };
 
     document.getElementById("btnPick").onclick = () => {
-      const g = gradeSelect.value;
-      const d = curGrade();
-      const pickedSet = new Set(d.picked);
+      const g = gradeSelect.value, d = curGrade(), pickedSet = new Set(d.picked);
       let pool = d.list.filter(s => !s.absent);
       if (noRepeatEl.checked) pool = pool.filter(s => !pickedSet.has(s.no));
-      if (!pool.length) {
-        updateFaceStatus(`${g} สุ่มครบทุกคนในรอบนี้แล้ว`);
-        return;
-      }
+      if (!pool.length) { updateFaceStatus(`${g} สุ่มครบทุกคนในรอบนี้แล้ว`); return; }
       const chosen = pool[Math.floor(Math.random() * pool.length)];
       if (!d.picked.includes(chosen.no)) d.picked.push(chosen.no);
       saveState();
@@ -314,9 +292,7 @@
       const g = gradeSelect.value;
       curGrade().picked = [];
       cards = cards.filter(c => c.grade !== g);
-      saveState();
-      render();
-      updateFaceStatus();
+      saveState(); render(); updateFaceStatus();
     };
 
     document.getElementById("btnSaveJson").onclick = () => {
@@ -324,9 +300,7 @@
         const list = JSON.parse(jsonEditor.value);
         if (!Array.isArray(list)) return;
         curGrade().list = list;
-        saveState();
-        render();
-        updateFaceStatus("บันทึกรายชื่อเรียบร้อย");
+        saveState(); render(); updateFaceStatus("บันทึกรายชื่อเรียบร้อย");
       } catch {
         updateFaceStatus("รูปแบบ JSON ไม่ถูกต้อง");
       }
@@ -348,13 +322,11 @@
       });
       const loop = () => {
         if (stream && !video.paused && video.readyState >= 2) {
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
+          canvas.width = video.videoWidth; canvas.height = video.videoHeight;
           const det = detector.detectForVideo(video, performance.now());
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           faceCount = det.detections.length;
-          ctx.strokeStyle = "#22c55e";
-          ctx.lineWidth = 5;
+          ctx.strokeStyle = "#22c55e"; ctx.lineWidth = 5;
           for (const d of det.detections) {
             const b = d.boundingBox;
             ctx.strokeRect(b.originX, b.originY, b.width, b.height);
